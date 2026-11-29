@@ -1,0 +1,11 @@
+# Nacos Data ID: user-service-dev.yaml   Group: PERSONAL_GROUP
+# 非敏感配置：JWT 过期时间、业务环境标识、日志级别
+app:
+  env: dev
+  config:
+    marker: nacos-user-service-dev
+  jwt:
+    ttl-minutes: 120
+logging:
+  level:
+    com.zjgsu.czh.userservice: INFO

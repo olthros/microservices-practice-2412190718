@@ -1,0 +1,11 @@
+# Nacos Data ID: gateway-service-test.yaml   Group: PERSONAL_GROUP
+# test 环境：更细的网关日志
+app:
+  env: test
+  config:
+    marker: nacos-gateway-service-test
+  jwt:
+    issuer: user-service
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG

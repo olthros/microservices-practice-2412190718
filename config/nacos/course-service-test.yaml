@@ -1,0 +1,13 @@
+# Nacos Data ID: course-service-test.yaml   Group: PERSONAL_GROUP
+# test 环境：更小的连接池 + 更细的日志
+app:
+  env: test
+  config:
+    marker: nacos-course-service-test
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 3
+logging:
+  level:
+    com.zjgsu.czh.courseservice: DEBUG

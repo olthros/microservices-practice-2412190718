@@ -7,6 +7,8 @@ server:
 spring:
   application:
     name: gateway-service
+  config:
+    import: optional:nacos:gateway-service-${APP_CONFIG_ENV:dev}.yaml?group=${CONFIG_GROUP:PERSONAL_GROUP}&refreshEnabled=true
   cloud:
     nacos:
       discovery:
@@ -14,6 +16,12 @@ spring:
         username: ${NACOS_USERNAME:nacos}
         password: ${NACOS_PASSWORD:}
         group: PERSONAL_GROUP
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:}
+        group: ${CONFIG_GROUP:PERSONAL_GROUP}
+        refresh-enabled: true
     gateway:
       server:
         webflux:

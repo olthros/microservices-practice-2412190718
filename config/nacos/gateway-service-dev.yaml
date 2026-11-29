@@ -1,0 +1,11 @@
+# Nacos Data ID: gateway-service-dev.yaml   Group: PERSONAL_GROUP
+# 非敏感配置：JWT 签发方、业务环境标识、日志级别
+app:
+  env: dev
+  config:
+    marker: nacos-gateway-service-dev
+  jwt:
+    issuer: user-service
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO

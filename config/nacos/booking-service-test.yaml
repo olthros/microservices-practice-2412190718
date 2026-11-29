@@ -1,0 +1,23 @@
+# Nacos Data ID: booking-service-test.yaml   Group: PERSONAL_GROUP
+# test 环境：稍长的超时便于排查，业务开关保持开启
+app:
+  env: test
+  config:
+    marker: nacos-booking-service-test
+  booking:
+    enabled: true
+    message: 预约功能已开启（Nacos test 配置）
+  feign:
+    connect-timeout: 3000
+    read-timeout: 3000
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 3000
+logging:
+  level:
+    com.zjgsu.czh.bookingservice: DEBUG

@@ -1,0 +1,13 @@
+# Nacos Data ID: course-service-dev.yaml   Group: PERSONAL_GROUP
+# 非敏感配置：数据库连接池参数、业务环境标识、日志级别
+app:
+  env: dev
+  config:
+    marker: nacos-course-service-dev
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+logging:
+  level:
+    com.zjgsu.czh.courseservice: INFO

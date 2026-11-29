@@ -1,0 +1,23 @@
+# Nacos Data ID: booking-service-dev.yaml   Group: PERSONAL_GROUP
+# 非敏感配置：预约业务开关（动态）、Feign 超时、业务环境标识、日志级别
+app:
+  env: dev
+  config:
+    marker: nacos-booking-service-dev
+  booking:
+    enabled: true
+    message: 预约功能已开启（Nacos 动态配置）
+  feign:
+    connect-timeout: 2000
+    read-timeout: 2000
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 2000
+logging:
+  level:
+    com.zjgsu.czh.bookingservice: INFO

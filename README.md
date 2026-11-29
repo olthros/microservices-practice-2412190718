@@ -43,7 +43,7 @@
 - Spring Cloud Gateway Server WebFlux
 - Spring Security + JWT HS256
 - Spring Data JPA + MySQL 8.4
-- Nacos 3.2
+- Nacos 3.2（服务注册发现）+ Nacos Config（集中配置、多环境、动态刷新）
 - OpenFeign + LoadBalancer
 - Docker Compose
 
@@ -53,19 +53,23 @@
 .
 ├── compose.yaml
 ├── .env.example
-├── init.sql
 ├── README.md
+├── config/
+│   └── nacos/                # Nacos 配置示例（dev/test 两套 Data ID）
 ├── docs/
 │   ├── project-proposal.md
 │   ├── database.md
+│   ├── configuration.md      # 配置中心与多环境配置说明
 │   ├── microservices-design.md
 │   ├── service-communication.md
 │   ├── security.md
-│   └── homework/week-01 ... week-09
+│   └── homework/week-01 ... week-10
 ├── scripts/
 │   ├── smoke-test.sh
 │   ├── e2e-test.sh
-│   └── auth-test.sh
+│   ├── auth-test.sh
+│   ├── config-init.sh        # 发布 Nacos 配置
+│   └── config-test.sh        # 配置管理验收
 ├── monolith/
 └── services/
     ├── gateway-service/
@@ -84,11 +88,67 @@ graph TD
     Gateway -->|/api/book/**| Booking[booking-service:8083]
     Booking -->|OpenFeign| User
     Booking -->|OpenFeign| Course
-    User --> UserDB[(user_db)]
-    Course --> CourseDB[(course_db)]
+    User --> UserDB[(mysql-user: user_db)]
+    Course --> CourseDB[(mysql-course: course_db)]
+    Booking --> BookingDB[(mysql-booking: booking_db)]
 ```
 
 外部请求统一从网关进入。网关校验 JWT 后按路径转发，下游服务不信任客户端传来的身份请求头。
+
+## 数据库拆分
+
+三个业务服务各自拥有独立的 MySQL 实例（数据库级与实例级双重隔离），互不共享连接与存储：
+
+| 容器 | 数据库 | 数据卷 | 使用方 |
+| :--- | :--- | :--- | :--- |
+| mysql-user | user_db | mysql_user_data | user-service（会员、账号） |
+| mysql-course | course_db | mysql_course_data | course-service（课程、名额） |
+| mysql-booking | booking_db | mysql_booking_data | booking-service（预约记录） |
+
+- 每个实例通过 `MYSQL_DATABASE` 环境变量在首次初始化时创建自己的数据库。
+- 各服务通过 `DB_HOST` 指向自己的实例，JPA `ddl-auto: update` 自动建表。
+- booking-service 每次预约成功后，向 `booking_db.bookings` 表写入一条预约记录（会员、课程、预约成功时的已约人数、时间等快照）。
+
+## 配置中心（Nacos Config）
+
+4 个服务的非敏感配置（业务开关、JWT 过期时间、Feign 超时、日志级别、连接池参数等）
+已迁移到 Nacos 集中管理，本地 `application.yml` 只保留启动兜底项。支持 dev / test 两套环境，
+通过环境变量 `APP_CONFIG_ENV` 切换；配置修改后动态刷新（无需重启、无需重新打包）。
+
+| 配置项 | 说明 |
+| :--- | :--- |
+| Data ID 规则 | `<服务名>-<环境>.yaml`（如 `booking-service-dev.yaml`） |
+| Group | `PERSONAL_GROUP` |
+| 环境 | `dev`（本地开发）/ `test`（自动测试、演示） |
+| 配置源码 | 仓库 `config/nacos/` 目录 |
+| 生效方式 | `spring.config.import: optional:nacos:...&refreshEnabled=true` |
+| 验收端点 | 各服务 `GET /api/config`（网关为公开路径） |
+
+首次启动或修改 `config/nacos/` 后，发布配置到 Nacos：
+
+```bash
+bash scripts/config-init.sh
+```
+
+查看服务实际生效的配置：
+
+```bash
+curl -s http://localhost:8081/api/config    # user-service
+curl -s http://localhost:8083/api/config    # booking-service
+curl -s http://localhost:8080/api/config    # gateway-service
+```
+
+多环境切换示例（把 user-service 切到 test 环境）：
+
+```bash
+APP_CONFIG_ENV=test docker compose up -d --no-deps user-service
+```
+
+动态配置示例：在 Nacos 控制台修改 `booking-service-dev.yaml` 的 `app.booking.enabled: false`
+后，无需重启，预约接口立即返回 503；改回 `true` 立即恢复。
+
+完整 Data ID 清单、各配置项含义与验证方法见 [docs/configuration.md](docs/configuration.md)，
+作业记录见 [docs/homework/week-10/index.md](docs/homework/week-10/index.md)。
 
 ## 网关路由
 
@@ -127,6 +187,12 @@ docker compose up -d --build
 docker compose ps
 ```
 
+发布 Nacos 配置（首次启动或修改 `config/nacos/` 后执行，幂等）：
+
+```bash
+bash scripts/config-init.sh
+```
+
 健康检查：
 
 - 网关：http://localhost:8080/api/health
@@ -162,11 +228,25 @@ curl -i -H "Authorization: Bearer <accessToken>" \
   http://localhost:8080/api/admin/members
 ```
 
-预约课程：
+预约课程（成功后返回 bookingId，并在 booking_db 写入预约记录）：
 
 ```bash
 curl -X POST "http://localhost:8080/api/book?memberId=1&courseId=1" \
   -H "Authorization: Bearer <accessToken>"
+```
+
+查询单条预约记录：
+
+```bash
+curl -H "Authorization: Bearer <accessToken>" \
+  http://localhost:8080/api/book/1
+```
+
+查询某个会员的全部预约记录（按时间倒序）：
+
+```bash
+curl -H "Authorization: Bearer <accessToken>" \
+  http://localhost:8080/api/book/member/1
 ```
 
 ## 测试
@@ -206,6 +286,13 @@ docker compose up -d --build --scale course-service=2
 bash scripts/e2e-test.sh
 ```
 
+配置管理验收（配置中心接入 / 多环境 / 动态刷新 / 安全约定）：
+
+```bash
+bash scripts/config-init.sh
+bash scripts/config-test.sh
+```
+
 ## 每周文档
 
 - week-01 需求与选题
@@ -217,6 +304,7 @@ bash scripts/e2e-test.sh
 - week-07 服务注册与发现
 - week-08 服务通信与负载均衡
 - week-09 API Gateway、JWT 认证与网关鉴权
+- week-10 配置管理（Nacos Config、多环境、动态刷新）
 
 ## 安全说明
 
@@ -224,4 +312,8 @@ bash scripts/e2e-test.sh
 - JWT 使用 HS256，密钥通过环境变量注入。
 - 网关删除客户端伪造的 X-User-* 请求头，只写入验签后的身份信息。
 - 管理接口在网关和 user-service 两层校验 ADMIN 角色。
+- Nacos 只存放非敏感配置，数据库密码、JWT 密钥、Nacos 密码等敏感信息一律通过环境变量注入。
+- `.env` 已被 `.gitignore` 忽略，仓库只提交 `.env.example`（占位符模板）；
+  本地运行前复制为 `.env` 并填写 `NACOS_PASSWORD`、`JWT_SECRET` 等变量。
+- Nacos 开启鉴权（`NACOS_AUTH_ENABLE=true`），各服务配置客户端通过环境变量注入账号密码。
 - 生产部署只应暴露 gateway-service 的 8080 端口，8081、8082、8083 仅用于本地调试。

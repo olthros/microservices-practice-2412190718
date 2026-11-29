@@ -5,27 +5,47 @@ import com.zjgsu.czh.bookingservice.client.CourseServiceClient.CourseBookRespons
 import com.zjgsu.czh.bookingservice.client.CourseServiceClient.CourseCheckResponse;
 import com.zjgsu.czh.bookingservice.client.UserServiceClient;
 import com.zjgsu.czh.bookingservice.client.UserServiceClient.MemberCheckResponse;
+import com.zjgsu.czh.bookingservice.config.BookingServiceConfigProperties;
+import com.zjgsu.czh.bookingservice.dto.BookingRecordResponse;
 import com.zjgsu.czh.bookingservice.dto.BookingResponse;
+import com.zjgsu.czh.bookingservice.model.Booking;
+import com.zjgsu.czh.bookingservice.repository.BookingRepository;
 import feign.FeignException;
 import feign.RetryableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.OffsetDateTime;
+import java.util.List;
+
 @Service
 public class BookingService {
 
     private final UserServiceClient userServiceClient;
     private final CourseServiceClient courseServiceClient;
+    private final BookingRepository bookingRepository;
+    private final BookingServiceConfigProperties configProperties;
 
     public BookingService(
             UserServiceClient userServiceClient,
-            CourseServiceClient courseServiceClient) {
+            CourseServiceClient courseServiceClient,
+            BookingRepository bookingRepository,
+            BookingServiceConfigProperties configProperties) {
         this.userServiceClient = userServiceClient;
         this.courseServiceClient = courseServiceClient;
+        this.bookingRepository = bookingRepository;
+        this.configProperties = configProperties;
     }
 
     public BookingResponse bookCourse(Long memberId, Long courseId) {
+        BookingServiceConfigProperties.Booking feature = configProperties.getBooking();
+        if (feature != null && !feature.isEnabled()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "预约功能已关闭（Nacos 动态配置）：" + feature.getMessage());
+        }
+
         MemberCheckResponse member = callMemberCheck(memberId);
         validateMember(memberId, member);
 
@@ -35,8 +55,18 @@ public class BookingService {
         CourseBookResponse booked = callCourseBooking(courseId);
         validateBookingResult(courseId, booked);
 
+        Booking booking = bookingRepository.save(new Booking(
+                memberId,
+                member.memberName(),
+                courseId,
+                course.courseName(),
+                booked.bookedCount(),
+                "SUCCESS",
+                OffsetDateTime.now()));
+
         return new BookingResponse(
                 "SUCCESS",
+                booking.getId(),
                 memberId,
                 courseId,
                 course.courseName(),
@@ -44,7 +74,24 @@ public class BookingService {
                 member.instanceId(),
                 course.instanceId(),
                 booked.instanceId(),
+                booking.getCreatedAt(),
                 "预约成功");
+    }
+
+    public BookingRecordResponse findBooking(Long bookingId) {
+        return bookingRepository.findById(bookingId)
+                .map(BookingRecordResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "预约记录不存在，bookingId=" + bookingId));
+    }
+
+    public List<BookingRecordResponse> listMemberBookings(Long memberId) {
+        return bookingRepository
+                .findByMemberIdOrderByCreatedAtDesc(memberId)
+                .stream()
+                .map(BookingRecordResponse::from)
+                .toList();
     }
 
     private MemberCheckResponse callMemberCheck(Long memberId) {

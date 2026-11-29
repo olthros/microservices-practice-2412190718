@@ -7,6 +7,7 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.zjgsu.czh.userservice.config.UserServiceConfigProperties;
 import com.zjgsu.czh.userservice.model.UserAccount;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -21,27 +22,26 @@ import java.util.UUID;
 @Service
 public class JwtService {
 
+    private static final long DEFAULT_TTL_MINUTES = 120L;
+
     private final byte[] secret;
     private final String issuer;
-    private final Duration ttl;
+    private final UserServiceConfigProperties configProperties;
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.issuer:user-service}") String issuer,
-            @Value("${app.jwt.ttl-minutes:120}") long ttlMinutes) {
+            UserServiceConfigProperties configProperties) {
 
         byte[] secretBytes = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
 
         if (secretBytes.length < 32) {
             throw new IllegalStateException("app.jwt.secret must be at least 32 bytes");
         }
-        if (ttlMinutes <= 0) {
-            throw new IllegalStateException("app.jwt.ttl-minutes must be positive");
-        }
 
         this.secret = secretBytes;
         this.issuer = issuer;
-        this.ttl = Duration.ofMinutes(ttlMinutes);
+        this.configProperties = configProperties;
     }
 
     public String issue(UserAccount account) {
@@ -54,7 +54,7 @@ public class JwtService {
                 .claim("role", account.getRole())
                 .issueTime(Date.from(now))
                 .notBeforeTime(Date.from(now))
-                .expirationTime(Date.from(now.plus(ttl)))
+                .expirationTime(Date.from(now.plus(currentTtl())))
                 .jwtID(UUID.randomUUID().toString())
                 .build();
 
@@ -101,6 +101,17 @@ public class JwtService {
     }
 
     public long expiresInSeconds() {
-        return ttl.toSeconds();
+        return currentTtl().toSeconds();
+    }
+
+    /**
+     * 每次签发/查询时读取当前配置值：Nacos 动态刷新后无需重启即可生效。
+     */
+    private Duration currentTtl() {
+        long ttlMinutes = configProperties.getJwt().getTtlMinutes();
+        if (ttlMinutes <= 0) {
+            ttlMinutes = DEFAULT_TTL_MINUTES;
+        }
+        return Duration.ofMinutes(ttlMinutes);
     }
 }
