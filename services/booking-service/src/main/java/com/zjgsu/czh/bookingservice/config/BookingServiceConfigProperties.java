@@ -3,10 +3,6 @@ package com.zjgsu.czh.bookingservice.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-/**
- * 从 Nacos 配置中心导入的非敏感配置（app.*）。
- * 其中 app.booking.enabled 是动态业务开关：在 Nacos 中修改后无需重启即可生效。
- */
 @Component
 @ConfigurationProperties(prefix = "app")
 public class BookingServiceConfigProperties {
@@ -15,6 +11,7 @@ public class BookingServiceConfigProperties {
     private Config config = new Config();
     private Booking booking = new Booking();
     private Feign feign = new Feign();
+    private Messaging messaging = new Messaging();
 
     public String getEnv() {
         return env;
@@ -48,6 +45,14 @@ public class BookingServiceConfigProperties {
         this.feign = feign;
     }
 
+    public Messaging getMessaging() {
+        return messaging;
+    }
+
+    public void setMessaging(Messaging messaging) {
+        this.messaging = messaging;
+    }
+
     public static class Config {
         private String marker = "not-from-nacos";
 
@@ -78,6 +83,27 @@ public class BookingServiceConfigProperties {
 
         public void setMessage(String message) {
             this.message = message;
+        }
+    }
+
+    public static class Messaging {
+        private String exchange = "gym.booking.events";
+        private String routingKey = "gym.booking.created";
+
+        public String getExchange() {
+            return exchange;
+        }
+
+        public void setExchange(String exchange) {
+            this.exchange = exchange;
+        }
+
+        public String getRoutingKey() {
+            return routingKey;
+        }
+
+        public void setRoutingKey(String routingKey) {
+            this.routingKey = routingKey;
         }
     }
 

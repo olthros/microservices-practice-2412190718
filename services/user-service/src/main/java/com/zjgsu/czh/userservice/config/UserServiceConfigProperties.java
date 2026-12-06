@@ -3,11 +3,6 @@ package com.zjgsu.czh.userservice.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-/**
- * 从 Nacos 配置中心导入的非敏感配置（app.*）。
- * Nacos 中的配置在运行期变更后，Spring Cloud 会重新绑定本 Bean 的字段，
- * 因此注入本 Bean 的组件无需重启即可读到新值。
- */
 @Component
 @ConfigurationProperties(prefix = "app")
 public class UserServiceConfigProperties {

@@ -1,0 +1,17 @@
+# Nacos Data ID: notification-service-dev.yaml   Group: PERSONAL_GROUP
+# 非敏感配置：RabbitMQ 拓扑（Exchange / Queue / Routing Key / 死信队列）、业务环境标识、日志级别
+app:
+  env: dev
+  config:
+    marker: nacos-notification-service-dev
+  messaging:
+    exchange: gym.booking.events
+    queue: gym.booking.notification.queue
+    routing-key: gym.booking.created
+    dead-letter-exchange: gym.booking.events.dlx
+    dead-letter-queue: gym.booking.notification.dlq
+    dead-letter-routing-key: gym.booking.notification.dlq
+    fail-on-course-prefix: FAIL-
+logging:
+  level:
+    com.zjgsu.czh.notificationservice: INFO

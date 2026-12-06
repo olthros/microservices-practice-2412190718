@@ -10,6 +10,9 @@ app:
   feign:
     connect-timeout: 3000
     read-timeout: 3000
+  messaging:
+    exchange: gym.booking.events
+    routing-key: gym.booking.created
 spring:
   cloud:
     openfeign:

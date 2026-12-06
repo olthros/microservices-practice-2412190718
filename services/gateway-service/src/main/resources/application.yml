@@ -59,6 +59,10 @@ spring:
               uri: lb://booking-service
               predicates:
                 - Path=/api/book/**
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notifications/**
 
 management:
   endpoints:

@@ -7,6 +7,7 @@ import com.zjgsu.czh.bookingservice.client.UserServiceClient;
 import com.zjgsu.czh.bookingservice.client.UserServiceClient.MemberCheckResponse;
 import com.zjgsu.czh.bookingservice.config.BookingServiceConfigProperties;
 import com.zjgsu.czh.bookingservice.dto.BookingRecordResponse;
+import com.zjgsu.czh.bookingservice.messaging.BookingEventPublisher;
 import com.zjgsu.czh.bookingservice.dto.BookingResponse;
 import com.zjgsu.czh.bookingservice.model.Booking;
 import com.zjgsu.czh.bookingservice.repository.BookingRepository;
@@ -26,16 +27,19 @@ public class BookingService {
     private final CourseServiceClient courseServiceClient;
     private final BookingRepository bookingRepository;
     private final BookingServiceConfigProperties configProperties;
+    private final BookingEventPublisher eventPublisher;
 
     public BookingService(
             UserServiceClient userServiceClient,
             CourseServiceClient courseServiceClient,
             BookingRepository bookingRepository,
-            BookingServiceConfigProperties configProperties) {
+            BookingServiceConfigProperties configProperties,
+            BookingEventPublisher eventPublisher) {
         this.userServiceClient = userServiceClient;
         this.courseServiceClient = courseServiceClient;
         this.bookingRepository = bookingRepository;
         this.configProperties = configProperties;
+        this.eventPublisher = eventPublisher;
     }
 
     public BookingResponse bookCourse(Long memberId, Long courseId) {
@@ -63,6 +67,9 @@ public class BookingService {
                 booked.bookedCount(),
                 "SUCCESS",
                 OffsetDateTime.now()));
+
+        // 预约成功后发送领域事件
+        eventPublisher.publishBookingCreated(booking);
 
         return new BookingResponse(
                 "SUCCESS",

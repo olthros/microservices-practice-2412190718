@@ -29,6 +29,13 @@ spring:
     loadbalancer:
       retry:
         enabled: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:gym}
+    password: ${RABBITMQ_PASSWORD:gym-dev-only-pass}
+    publisher-confirm-type: correlated
+    publisher-returns: true
   datasource:
     url: jdbc:mysql://${DB_HOST:localhost}:3306/booking_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
     username: root

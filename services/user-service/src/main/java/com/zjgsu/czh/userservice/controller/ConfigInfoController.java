@@ -8,10 +8,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 配置中心验收端点：直接返回服务当前实际生效的配置值，
- * scripts/config-test.sh 用它证明配置确实从 Nacos 读取。
- */
 @RestController
 public class ConfigInfoController {
 

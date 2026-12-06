@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# week-10 配置管理：把 config/nacos/*.yaml 发布到 Nacos 配置中心（幂等）
+# 把 config/nacos/*.yaml 发布到 Nacos（幂等）
 # 用法: bash scripts/config-init.sh
 set -euo pipefail
 

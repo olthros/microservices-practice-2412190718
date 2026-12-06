@@ -1,0 +1,17 @@
+# Nacos Data ID: notification-service-test.yaml   Group: PERSONAL_GROUP
+# test 环境：更细的消费日志
+app:
+  env: test
+  config:
+    marker: nacos-notification-service-test
+  messaging:
+    exchange: gym.booking.events
+    queue: gym.booking.notification.queue
+    routing-key: gym.booking.created
+    dead-letter-exchange: gym.booking.events.dlx
+    dead-letter-queue: gym.booking.notification.dlq
+    dead-letter-routing-key: gym.booking.notification.dlq
+    fail-on-course-prefix: FAIL-
+logging:
+  level:
+    com.zjgsu.czh.notificationservice: DEBUG

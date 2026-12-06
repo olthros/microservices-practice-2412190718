@@ -44,6 +44,7 @@
 - Spring Security + JWT HS256
 - Spring Data JPA + MySQL 8.4
 - Nacos 3.2（服务注册发现）+ Nacos Config（集中配置、多环境、动态刷新）
+- RabbitMQ 4.3（异步消息、领域事件、死信队列）
 - OpenFeign + LoadBalancer
 - Docker Compose
 
@@ -60,22 +61,25 @@
 │   ├── project-proposal.md
 │   ├── database.md
 │   ├── configuration.md      # 配置中心与多环境配置说明
+│   ├── messaging.md          # 异步消息 / 领域事件设计
 │   ├── microservices-design.md
 │   ├── service-communication.md
 │   ├── security.md
-│   └── homework/week-01 ... week-10
+│   └── homework/week-01 ... week-11
 ├── scripts/
 │   ├── smoke-test.sh
 │   ├── e2e-test.sh
 │   ├── auth-test.sh
 │   ├── config-init.sh        # 发布 Nacos 配置
-│   └── config-test.sh        # 配置管理验收
+│   ├── config-test.sh        # 配置管理验收
+│   └── message-test.sh       # RabbitMQ 异步消息验收
 ├── monolith/
 └── services/
     ├── gateway-service/
     ├── user-service/
     ├── course-service/
-    └── booking-service/
+    ├── booking-service/
+    └── notification-service/
 ```
 
 ## 架构
@@ -86,11 +90,15 @@ graph TD
     Gateway -->|/api/auth/** /api/members/** /api/admin/**| User[user-service:8081]
     Gateway -->|/api/courses/**| Course[course-service:8082]
     Gateway -->|/api/book/**| Booking[booking-service:8083]
+    Gateway -->|/api/notifications/**| Notify[notification-service:8084]
     Booking -->|OpenFeign| User
     Booking -->|OpenFeign| Course
+    Booking -->|publish BookingCreated| MQ[[RabbitMQ 4.3: gym.booking.events]]
+    MQ -->|gym.booking.created| Notify
     User --> UserDB[(mysql-user: user_db)]
     Course --> CourseDB[(mysql-course: course_db)]
     Booking --> BookingDB[(mysql-booking: booking_db)]
+    Notify --> NotifyDB[(mysql-notification: notification_db)]
 ```
 
 外部请求统一从网关进入。网关校验 JWT 后按路径转发，下游服务不信任客户端传来的身份请求头。
@@ -104,6 +112,7 @@ graph TD
 | mysql-user | user_db | mysql_user_data | user-service（会员、账号） |
 | mysql-course | course_db | mysql_course_data | course-service（课程、名额） |
 | mysql-booking | booking_db | mysql_booking_data | booking-service（预约记录） |
+| mysql-notification | notification_db | mysql_notification_data | notification-service（会员通知） |
 
 - 每个实例通过 `MYSQL_DATABASE` 环境变量在首次初始化时创建自己的数据库。
 - 各服务通过 `DB_HOST` 指向自己的实例，JPA `ddl-auto: update` 自动建表。
@@ -111,8 +120,8 @@ graph TD
 
 ## 配置中心（Nacos Config）
 
-4 个服务的非敏感配置（业务开关、JWT 过期时间、Feign 超时、日志级别、连接池参数等）
-已迁移到 Nacos 集中管理，本地 `application.yml` 只保留启动兜底项。支持 dev / test 两套环境，
+5 个服务（含 notification-service）的非敏感配置（业务开关、JWT 过期时间、Feign 超时、
+RabbitMQ 拓扑、日志级别、连接池参数等）已迁移到 Nacos 集中管理，本地 `application.yml` 只保留启动兜底项。支持 dev / test 两套环境，
 通过环境变量 `APP_CONFIG_ENV` 切换；配置修改后动态刷新（无需重启、无需重新打包）。
 
 | 配置项 | 说明 |
@@ -150,6 +159,30 @@ APP_CONFIG_ENV=test docker compose up -d --no-deps user-service
 完整 Data ID 清单、各配置项含义与验证方法见 [docs/configuration.md](docs/configuration.md)，
 作业记录见 [docs/homework/week-10/index.md](docs/homework/week-10/index.md)。
 
+## 异步消息（RabbitMQ）
+
+预约成功后，booking-service 发布 `BookingCreated` 领域事件，notification-service
+异步消费并生成会员通知，实现「预约主流程」与「通知业务」解耦：
+
+| 元素 | 说明 |
+| :--- | :--- |
+| 事件 | `BookingCreated`（eventId / bookingId / memberId / courseId / bookedCount 等快照） |
+| 生产者 | booking-service → Topic Exchange `gym.booking.events`，routing key `gym.booking.created` |
+| 消费者 | notification-service ← 队列 `gym.booking.notification.queue`，写入 `notification_db.notifications` |
+| 失败处理 | 消费重试 3 次（退避），仍失败进入死信队列 `gym.booking.notification.dlq`；生产端发布确认 + 错误日志 |
+| 幂等 | `notifications.event_id` 唯一约束 + 先查后写，重复消息只生成一条通知 |
+
+完整消息 JSON 示例、拓扑与可靠性设计见 [docs/messaging.md](docs/messaging.md)。
+
+验证（触发一次完整发送与消费，含失败重试/死信验证）：
+
+```bash
+bash scripts/message-test.sh
+```
+
+- RabbitMQ 管理界面：<http://localhost:15672/>（账号见 `.env` 的 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`）
+- 通知查询：`GET http://localhost:8084/api/notifications/member/{memberId}`
+
 ## 网关路由
 
 | 路径 | 目标服务 | 认证要求 |
@@ -160,6 +193,7 @@ APP_CONFIG_ENV=test docker compose up -d --no-deps user-service
 | /api/admin/** | user-service | 需要 ADMIN |
 | /api/courses/** | course-service | 需要 JWT |
 | /api/book/** | booking-service | 需要 JWT |
+| /api/notifications/** | notification-service | 需要 JWT |
 | /api/health | gateway-service | 公开 |
 
 ## 快速开始
@@ -198,6 +232,7 @@ bash scripts/config-init.sh
 - 网关：http://localhost:8080/api/health
 - Actuator：http://localhost:8080/actuator/health
 - Nacos：http://localhost:18080/
+- RabbitMQ 管理界面：http://localhost:15672/（账号见 .env 的 RABBITMQ_USER / RABBITMQ_PASSWORD）
 
 ## 登录与接口示例
 
@@ -249,6 +284,13 @@ curl -H "Authorization: Bearer <accessToken>" \
   http://localhost:8080/api/book/member/1
 ```
 
+查询异步生成的会员通知（预约成功后 1~2 秒由 notification-service 写入）：
+
+```bash
+curl -H "Authorization: Bearer <accessToken>" \
+  http://localhost:8080/api/notifications/member/1
+```
+
 ## 测试
 
 各服务测试不依赖真实 Nacos 和 MySQL：
@@ -264,6 +306,9 @@ cd ../course-service
 ./mvnw -s settings.xml test
 
 cd ../booking-service
+./mvnw -s settings.xml test
+
+cd ../notification-service
 ./mvnw -s settings.xml test
 ```
 
@@ -293,6 +338,12 @@ bash scripts/config-init.sh
 bash scripts/config-test.sh
 ```
 
+异步消息验收（预约 → 发送事件 → 消费通知，含失败重试与死信队列）：
+
+```bash
+bash scripts/message-test.sh
+```
+
 ## 每周文档
 
 - week-01 需求与选题
@@ -305,6 +356,7 @@ bash scripts/config-test.sh
 - week-08 服务通信与负载均衡
 - week-09 API Gateway、JWT 认证与网关鉴权
 - week-10 配置管理（Nacos Config、多环境、动态刷新）
+- week-11 异步消息（RabbitMQ、领域事件、死信队列）
 
 ## 安全说明
 
@@ -316,4 +368,6 @@ bash scripts/config-test.sh
 - `.env` 已被 `.gitignore` 忽略，仓库只提交 `.env.example`（占位符模板）；
   本地运行前复制为 `.env` 并填写 `NACOS_PASSWORD`、`JWT_SECRET` 等变量。
 - Nacos 开启鉴权（`NACOS_AUTH_ENABLE=true`），各服务配置客户端通过环境变量注入账号密码。
+- RabbitMQ 账号密码通过环境变量注入（`RABBITMQ_USER` / `RABBITMQ_PASSWORD`，见 `.env`），
+  仓库只提交占位符；RabbitMQ 管理界面对外暴露仅用于本地开发。
 - 生产部署只应暴露 gateway-service 的 8080 端口，8081、8082、8083 仅用于本地调试。

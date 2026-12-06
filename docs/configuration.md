@@ -48,6 +48,8 @@ Group：`PERSONAL_GROUP`
 | `booking-service-test.yaml` | PERSONAL_GROUP | test | booking-service | 自动测试/演示：预约开关开启、Feign 超时 3s、DEBUG |
 | `gateway-service-dev.yaml` | PERSONAL_GROUP | dev | gateway-service | 本地开发：JWT 签发方、网关日志 INFO |
 | `gateway-service-test.yaml` | PERSONAL_GROUP | test | gateway-service | 自动测试/演示：网关日志 DEBUG |
+| `notification-service-dev.yaml` | PERSONAL_GROUP | dev | notification-service | 本地开发：RabbitMQ 拓扑（Exchange/Queue/Routing Key/死信） |
+| `notification-service-test.yaml` | PERSONAL_GROUP | test | notification-service | 自动测试/演示：消息拓扑、DEBUG 日志 |
 
 规则：Data ID = `<服务名>-<环境>.yaml`，所有配置统一放在 `PERSONAL_GROUP`，
 通过环境变量 `APP_CONFIG_ENV` 选择环境。配置示例源码保存在仓库 `config/nacos/` 目录，
@@ -94,6 +96,17 @@ Group：`PERSONAL_GROUP`
 | `app.jwt.issuer` | user-service | user-service | JWT 签发方校验 |
 | `logging.level.org.springframework.cloud.gateway` | INFO | DEBUG | 网关日志级别 |
 
+### 3.6 notification-service（`notification-service-dev.yaml` / `notification-service-test.yaml`）
+
+| 配置项 | dev | test | 说明 |
+| :--- | :--- | :--- | :--- |
+| `app.messaging.exchange` | gym.booking.events | 同左 | 预约事件 Topic Exchange |
+| `app.messaging.queue` | gym.booking.notification.queue | 同左 | 通知消费队列（绑定 routing key） |
+| `app.messaging.routing-key` | gym.booking.created | 同左 | 预约成功事件 routing key |
+| `app.messaging.dead-letter-exchange` / `dead-letter-queue` | gym.booking.events.dlx / gym.booking.notification.dlq | 同左 | 死信交换机与死信队列 |
+| `app.messaging.fail-on-course-prefix` | FAIL- | FAIL- | 失败重试演示开关（课程名以此开头时消费者故意失败） |
+| `logging.level.com.zjgsu.czh.notificationservice` | INFO | DEBUG | 日志级别 |
+
 ## 4. 多环境切换
 
 1. 环境由环境变量 `APP_CONFIG_ENV` 决定（默认 `dev`）：
@@ -138,7 +151,7 @@ Group：`PERSONAL_GROUP`
 
 ## 6. 验收端点 `/api/config`
 
-4 个服务都提供只读验收端点（网关的 `/api/config` 为公开路径），返回服务当前**实际生效**的配置：
+5 个服务都提供只读验收端点（网关的 `/api/config` 为公开路径），返回服务当前**实际生效**的配置：
 
 ```json
 {

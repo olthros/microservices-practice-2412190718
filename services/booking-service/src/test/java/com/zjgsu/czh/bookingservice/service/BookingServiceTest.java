@@ -9,6 +9,7 @@ import com.zjgsu.czh.bookingservice.config.BookingServiceConfigProperties;
 import com.zjgsu.czh.bookingservice.dto.BookingRecordResponse;
 import com.zjgsu.czh.bookingservice.dto.BookingResponse;
 import com.zjgsu.czh.bookingservice.model.Booking;
+import com.zjgsu.czh.bookingservice.messaging.BookingEventPublisher;
 import com.zjgsu.czh.bookingservice.repository.BookingRepository;
 import feign.FeignException;
 import feign.RetryableException;
@@ -54,6 +55,9 @@ class BookingServiceTest {
     private BookingServiceConfigProperties configProperties =
             new BookingServiceConfigProperties();
 
+    @Mock
+    private BookingEventPublisher eventPublisher;
+
     @InjectMocks
     private BookingService bookingService;
 
@@ -91,6 +95,7 @@ class BookingServiceTest {
         assertNotNull(response.createdAt());
 
         verify(courseServiceClient).bookCourse(1L);
+        verify(eventPublisher).publishBookingCreated(any(Booking.class));
 
         ArgumentCaptor<Booking> captor =
                 ArgumentCaptor.forClass(Booking.class);
@@ -125,6 +130,7 @@ class BookingServiceTest {
 
         verifyNoInteractions(courseServiceClient);
         verifyNoInteractions(bookingRepository);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -157,6 +163,7 @@ class BookingServiceTest {
         verify(courseServiceClient, never())
                 .bookCourse(anyLong());
         verifyNoInteractions(bookingRepository);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -175,6 +182,7 @@ class BookingServiceTest {
         assertTrue(exception.getReason().contains("预约未执行"));
         verifyNoInteractions(courseServiceClient);
         verifyNoInteractions(bookingRepository);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -196,6 +204,7 @@ class BookingServiceTest {
                 exception.getReason().contains("WRITE_RESULT_UNKNOWN"));
 
         verifyNoInteractions(bookingRepository);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

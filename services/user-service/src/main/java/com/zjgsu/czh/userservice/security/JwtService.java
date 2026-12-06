@@ -104,9 +104,6 @@ public class JwtService {
         return currentTtl().toSeconds();
     }
 
-    /**
-     * 每次签发/查询时读取当前配置值：Nacos 动态刷新后无需重启即可生效。
-     */
     private Duration currentTtl() {
         long ttlMinutes = configProperties.getJwt().getTtlMinutes();
         if (ttlMinutes <= 0) {

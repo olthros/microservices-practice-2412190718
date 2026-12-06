@@ -47,6 +47,41 @@ services:
     networks:
       - gym-network
 
+  mysql-notification:
+    image: mysql:8.4.11
+    container_name: mysql-notification
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: notification_db
+    volumes:
+      - mysql_notification_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - gym-network
+
+  rabbitmq:
+    image: rabbitmq:4.3.6-management
+    container_name: gym-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-gym}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-gym-dev-only-pass}
+    ports:
+      - "15672:15672"
+      - "5672:5672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - gym-network
+
   nacos:
     image: nacos/nacos-server:v3.2.4
     container_name: gym-nacos
@@ -152,11 +187,17 @@ services:
       - SPRING_DATASOURCE_PASSWORD=root
       - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
       - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-gym}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-gym-dev-only-pass}
       - NACOS_SERVER_ADDR=nacos:8848
       - NACOS_USERNAME=nacos
       - NACOS_PASSWORD=${NACOS_PASSWORD}
     depends_on:
       mysql-booking:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       user-service:
         condition: service_started
@@ -167,10 +208,44 @@ services:
     networks:
       - gym-network
 
+  notification-service:
+    build: ./services/notification-service
+    container_name: notification-service
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    environment:
+      - SERVER_PORT=8084
+      - APP_CONFIG_ENV=${APP_CONFIG_ENV:-dev}
+      - CONFIG_GROUP=${CONFIG_GROUP:-PERSONAL_GROUP}
+      - DB_HOST=mysql-notification
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-gym}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-gym-dev-only-pass}
+      - NACOS_SERVER_ADDR=nacos:8848
+      - NACOS_USERNAME=nacos
+      - NACOS_PASSWORD=${NACOS_PASSWORD}
+    depends_on:
+      mysql-notification:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos:
+        condition: service_started
+    networks:
+      - gym-network
+
 volumes:
   mysql_user_data:
   mysql_course_data:
   mysql_booking_data:
+  mysql_notification_data:
+  rabbitmq_data:
   nacos_data:
 
 networks:

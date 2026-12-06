@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# week-10 配置管理验收脚本
-# 证明：
-#   1) 配置中心接入：4 个服务都从 Nacos 读取配置（marker 只存在于 Nacos）
-#   2) 多环境配置：dev / test 两套 Data ID，通过 APP_CONFIG_ENV 切换
-#   3) 动态配置验证：修改 Nacos 配置后服务无需重启即生效（JWT 有效期、预约开关）
-#   4) 安全配置：.env 不入库、.env.example 无真实密钥、Nacos 配置无非敏感信息外泄
+# 配置管理验收：配置中心读取、多环境切换、动态刷新、安全约定
 # 用法: bash scripts/config-test.sh
 set -uo pipefail
 
@@ -194,7 +189,7 @@ restore_environment() {
 trap restore_environment EXIT
 
 echo "=================================================="
-echo " week-10 Nacos 配置中心验收"
+echo " Nacos 配置中心验收"
 echo " Nacos: $NACOS_URL   Group: $CONFIG_GROUP"
 echo "=================================================="
 

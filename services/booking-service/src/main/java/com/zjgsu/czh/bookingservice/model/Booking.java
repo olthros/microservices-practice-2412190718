@@ -9,9 +9,6 @@ import jakarta.persistence.Table;
 
 import java.time.OffsetDateTime;
 
-/**
- * 预约记录。每次预约成功后写入 booking_db.bookings 表。
- */
 @Entity
 @Table(name = "bookings")
 public class Booking {

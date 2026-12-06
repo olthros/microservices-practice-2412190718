@@ -30,6 +30,10 @@ public class ConfigInfoController {
         values.put("app.config.marker", properties.getConfig().getMarker());
         values.put("app.booking.enabled", properties.getBooking().isEnabled());
         values.put("app.booking.message", properties.getBooking().getMessage());
+        values.put("app.messaging.exchange",
+                properties.getMessaging().getExchange());
+        values.put("app.messaging.routing-key",
+                properties.getMessaging().getRoutingKey());
         values.put("app.feign.connect-timeout",
                 properties.getFeign().getConnectTimeout());
         values.put("app.feign.read-timeout",

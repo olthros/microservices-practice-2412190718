@@ -3,9 +3,6 @@ package com.zjgsu.czh.courseservice.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-/**
- * 从 Nacos 配置中心导入的非敏感配置（app.*）。
- */
 @Component
 @ConfigurationProperties(prefix = "app")
 public class CourseServiceConfigProperties {
