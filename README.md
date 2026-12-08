@@ -65,14 +65,15 @@
 │   ├── microservices-design.md
 │   ├── service-communication.md
 │   ├── security.md
-│   └── homework/week-01 ... week-11
+│   └── homework/week-01 ... week-12
 ├── scripts/
 │   ├── smoke-test.sh
 │   ├── e2e-test.sh
 │   ├── auth-test.sh
 │   ├── config-init.sh        # 发布 Nacos 配置
 │   ├── config-test.sh        # 配置管理验收
-│   └── message-test.sh       # RabbitMQ 异步消息验收
+│   ├── message-test.sh       # RabbitMQ 异步消息验收
+│   └── scaling-test.sh       # 应用扩容验证（course-service 实例扩缩容）
 ├── monolith/
 └── services/
     ├── gateway-service/
@@ -88,7 +89,7 @@
 graph TD
     Client[客户端] -->|8080| Gateway[gateway-service]
     Gateway -->|/api/auth/** /api/members/** /api/admin/**| User[user-service:8081]
-    Gateway -->|/api/courses/**| Course[course-service:8082]
+    Gateway -->|/api/courses/**| Course[course-service:8082 ×1~2]
     Gateway -->|/api/book/**| Booking[booking-service:8083]
     Gateway -->|/api/notifications/**| Notify[notification-service:8084]
     Booking -->|OpenFeign| User
@@ -116,6 +117,7 @@ graph TD
 
 - 每个实例通过 `MYSQL_DATABASE` 环境变量在首次初始化时创建自己的数据库。
 - 各服务通过 `DB_HOST` 指向自己的实例，JPA `ddl-auto: update` 自动建表。
+- `course-service` 扩容到多个实例时，所有实例都连接同一个 `mysql-course`，保证扩缩容前后业务数据一致。
 - booking-service 每次预约成功后，向 `booking_db.bookings` 表写入一条预约记录（会员、课程、预约成功时的已约人数、时间等快照）。
 
 ## 配置中心（Nacos Config）
@@ -182,6 +184,30 @@ bash scripts/message-test.sh
 
 - RabbitMQ 管理界面：<http://localhost:15672/>（账号见 `.env` 的 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`）
 - 通知查询：`GET http://localhost:8084/api/notifications/member/{memberId}`
+
+## 应用扩容
+
+课程服务 `course-service` 支持用 Docker Compose 在 1 个和 2 个实例之间扩缩容，用于验证
+网关转发、实例共享数据库、停止实例与缩容后的可用性：
+
+| 项目 | 说明 |
+| :--- | :--- |
+| 扩容对象 | `course-service`（容器 `mysql-course` / `course_db` / `courses` 表） |
+| 请求入口 | `gateway-service:8080` → `/api/courses/**` → Nacos 注册发现 `lb://course-service` |
+| 多实例支持 | 无固定 `container_name`；宿主机端口 `127.0.0.1::8082` 随机映射；两个实例共享 `mysql-course` |
+| 实例识别 | 读接口 `GET /api/courses/{id}/check` 响应中的 `instanceId`（实例 hostname:8082） |
+
+```bash
+# 扩容到 2 个实例 / 缩容到 1 个实例
+docker compose up -d --scale course-service=2
+docker compose up -d --scale course-service=1
+
+# 自动验证：基线建记录 -> 双实例读取 -> 停原实例 -> 恢复缩容 -> 数据核对
+bash scripts/scaling-test.sh
+```
+
+扩容方案、验证结果与复盘说明见 [docs/homework/week-12/index.md](docs/homework/week-12/index.md)，
+截图见 `docs/homework/week-12/screenshots/`。
 
 ## 网关路由
 
@@ -344,6 +370,12 @@ bash scripts/config-test.sh
 bash scripts/message-test.sh
 ```
 
+应用扩容验收（1 实例 → 2 实例 → 停止原实例 → 恢复缩容，网关核对业务数据）：
+
+```bash
+bash scripts/scaling-test.sh
+```
+
 ## 每周文档
 
 - week-01 需求与选题
@@ -357,6 +389,7 @@ bash scripts/message-test.sh
 - week-09 API Gateway、JWT 认证与网关鉴权
 - week-10 配置管理（Nacos Config、多环境、动态刷新）
 - week-11 异步消息（RabbitMQ、领域事件、死信队列）
+- week-12 应用扩容与验证（多实例、共享数据库、扩缩容验证）
 
 ## 安全说明
 
